@@ -10,34 +10,71 @@ A web platform where customers book and track parcels, delivery agents update pa
 
 ```
 /
-├── frontend/        ← React + Vite (swiftparcel-frontend)
-├── backend/         ← Express + MongoDB (swiftparcel-backend)
-└── README.md        ← this file
+├── swiftparcel-frontend/   ← React + Vite frontend
+├── swiftparcel-backend/    ← Express + MongoDB API
+└── README.md               ← this file
 ```
 
 ---
 
-## Quick Start
+## Run Steps
 
-### 1 — Backend
+### Prerequisites
+- Node.js 18+
+- MongoDB Atlas account (free tier is fine)
 
-```bash
-cd backend
-npm install
-# copy .env.example → .env and fill in your Atlas URI + JWT secret
-npm run seed          # seeds 5 hubs (Kolkata East Hub is non-operational)
-npm run seed:staff    # creates agent@swiftparcel.com + admin@swiftparcel.com
-npm run dev           # starts on http://localhost:5000
-```
-
-### 2 — Frontend
+### Step 1 — Clone & configure backend
 
 ```bash
-cd frontend
+cd swiftparcel-backend
 npm install
-# create frontend/.env with:  VITE_API_URL=http://localhost:5000/api/v1
-npm run dev           # starts on http://localhost:5173
 ```
+
+Create a `.env` file (copy from `.env.example`):
+```
+PORT=5000
+MONGO_URI=mongodb+srv://<user>:<password>@<cluster>.mongodb.net/swiftparcel?retryWrites=true&w=majority
+JWT_SECRET=replace_with_a_long_random_secret
+JWT_EXPIRES_IN=1h
+```
+
+### Step 2 — Seed data
+
+```bash
+npm run seed         # creates 5 hubs (Kolkata East Hub is non-operational)
+npm run seed:staff   # creates agent@swiftparcel.com / agent123 and admin@swiftparcel.com / admin123
+```
+
+### Step 3 — Start the backend
+
+```bash
+npm run dev          # starts on http://localhost:5000
+```
+
+Wait for:
+```
+[NOTIFY] notificationListener registered
+MongoDB Atlas connected
+SwiftParcel API running on http://localhost:5000
+```
+
+### Step 4 — Configure & start frontend
+
+```bash
+cd swiftparcel-frontend
+npm install
+```
+
+Create a `.env` file:
+```
+VITE_API_URL=http://localhost:5000/api/v1
+```
+
+```bash
+npm run dev          # starts on http://localhost:5173
+```
+
+Open **http://localhost:5173** — register a customer account or login with the seeded credentials.
 
 ---
 
