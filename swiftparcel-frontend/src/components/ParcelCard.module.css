@@ -1,0 +1,96 @@
+.card {
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  padding: 1rem 1.25rem;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.07);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.trackingId {
+  font-weight: 700;
+  font-size: 0.95rem;
+  color: #1e293b;
+  font-family: monospace;
+}
+
+.tags {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.expressTag {
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid #fbbf24;
+}
+
+.statusBadge {
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  text-transform: uppercase;
+}
+
+.details {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.88rem;
+  color: #374151;
+}
+
+.label {
+  color: #6b7280;
+  font-weight: 500;
+}
+
+.serviceType {
+  text-transform: capitalize;
+}
+
+.charge {
+  font-weight: 600;
+  color: #1e293b;
+}
+
+.cancelBtn {
+  align-self: flex-end;
+  background: #fee2e2;
+  color: #b91c1c;
+  border: 1px solid #fca5a5;
+  padding: 0.3rem 0.9rem;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.85rem;
+  font-weight: 600;
+  transition: background 0.15s;
+}
+
+.cancelBtn:hover {
+  background: #fecaca;
+}
