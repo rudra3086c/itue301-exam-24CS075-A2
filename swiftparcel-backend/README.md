@@ -2,274 +2,133 @@
 
 Express REST API for the SwiftParcel courier platform.
 
-## Getting Started
+## Stack
+
+- **Node.js** + **Express 4**
+- **MongoDB Atlas** via **Mongoose 8**
+- **JWT** authentication (jsonwebtoken) + **bcrypt** password hashing (bcryptjs)
+- **node-cache** for in-memory hub caching
+- Custom **EventEmitter** for async background notifications
+- **nodemon** for development
+
+## Setup
 
 ```bash
 npm install
-npm run dev      # nodemon auto-reload
-npm start        # production
+cp .env.example .env      # fill in MONGO_URI and JWT_SECRET
+npm run seed              # seeds 5 hubs (Kolkata East Hub is non-operational)
+npm run seed:staff        # creates agent + admin accounts
+npm run dev               # starts on http://localhost:5000
 ```
 
-Create a `.env` file in the project root:
+## Environment Variables
 
-```
-PORT=5000
-MONGO_URI=mongodb://127.0.0.1:27017/swiftparcel
-JWT_SECRET=your_secret_here
-JWT_EXPIRES_IN=1h
-```
+| Variable | Description |
+|---|---|
+| `PORT` | Server port (default `5000`) |
+| `MONGO_URI` | MongoDB Atlas connection string |
+| `JWT_SECRET` | Secret key for signing JWTs |
+| `JWT_EXPIRES_IN` | Token expiry (default `1h`) |
 
----
+## NPM Scripts
+
+| Script | Purpose |
+|---|---|
+| `npm run dev` | Start with nodemon (auto-reload) |
+| `npm start` | Start without nodemon (production) |
+| `npm run seed` | Seed 5 hubs into Atlas |
+| `npm run seed:staff` | Create agent + admin accounts |
 
 ## REST Endpoints
 
 | Method | Endpoint | Access | Purpose |
 |---|---|---|---|
-| `POST` | `/api/v1/auth/register` | Public | Register customer (role always `customer`) |
-| `POST` | `/api/v1/auth/login` | Public | Verify password, issue JWT (1 h expiry) |
-| `GET` | `/api/v1/hubs` | Public | List hubs (cached — Task 5) |
-| `PATCH` | `/api/v1/hubs/:id` | Agent / Admin | Toggle `isOperational` (cache invalidated — Task 5) |
-| `POST` | `/api/v1/parcels` | Customer | Book a parcel |
-| `GET` | `/api/v1/parcels/my` | Customer | List logged-in customer's parcels |
-| `GET` | `/api/v1/parcels` | Agent / Admin | List all parcels |
-| `PATCH` | `/api/v1/parcels/:id/cancel` | Owner | Cancel own parcel (403 if not owner) |
-| `PATCH` | `/api/v1/parcels/:id/status` | Agent | Update parcel status |
-| `GET` | `/api/v1/admin/stats` | Admin | Dashboard counts (users, parcels by status, hubs) |
+| `POST` | `/api/v1/auth/register` | Public | Register (role always `customer`) |
+| `POST` | `/api/v1/auth/login` | Public | Login, receive JWT (1 h) |
+| `GET` | `/api/v1/hubs` | Public | List hubs — cached 60 s, `X-Cache: HIT/MISS` |
+| `PATCH` | `/api/v1/hubs/:id` | Agent/Admin | Toggle `isOperational`, invalidates cache |
+| `POST` | `/api/v1/parcels` | Customer | Book parcel, charge computed server-side |
+| `GET` | `/api/v1/parcels/my` | Customer | Own parcels, newest first |
+| `GET` | `/api/v1/parcels` | Agent/Admin | All parcels |
+| `PATCH` | `/api/v1/parcels/:id/cancel` | Owner | Cancel (only if `booked`) |
+| `PATCH` | `/api/v1/parcels/:id/status` | Agent | Forward-only: booked→in-transit→out-for-delivery→delivered |
 | `GET` | `/api/v1/admin/customers` | Admin | List all users (password never returned) |
-| `PATCH` | `/api/v1/admin/customers/:id/role` | Admin | Promote/demote a user (`customer`, `agent`, `admin`) |
-
----
+| `PATCH` | `/api/v1/admin/customers/:id/role` | Admin | Promote / demote user |
 
 ## Middleware Pipeline
 
 ```
-app.use(requestLogger)     ← global, captures every request
-app.use(cors())
-app.use(express.json())
-app.use('/api/v1/auth',    authRoutes)
-app.use('/api/v1/hubs',    hubRoutes)
-app.use('/api/v1/parcels', parcelRoutes)
-app.use('/api/v1/admin',   adminRoutes)
-app.use(404 handler)       ← unknown routes
-app.use(error handler)     ← global, registered last
+requestLogger  → cors  → express.json
+  → /api/v1/auth    (public)
+  → /api/v1/hubs    (GET public, PATCH agent/admin)
+  → /api/v1/parcels (all protected)
+  → /api/v1/admin   (admin only)
+  → 404 handler
+  → global error handler
 ```
 
 ### Middleware files (`src/middleware/`)
 
 | File | Purpose |
 |---|---|
-| `requestLogger.js` | Logs `[METHOD] [PATH] [STATUS] [RESPONSE-TIME ms]` via `res.on('finish')` |
-| `authGuard.js` | Verifies Bearer JWT; attaches `req.user = { id, role }`; returns 401 on failure |
-| `authorize.js` | `authorize(...roles)` factory; returns 403 if `req.user.role` is not allowed |
-| `validateParcel.js` | Validates POST body for parcels; returns 400 before any DB call |
+| `requestLogger.js` | Logs `[METHOD] [PATH] [STATUS] [ms]` via `res.on('finish')` |
+| `authGuard.js` | Verifies Bearer JWT; attaches `req.user = { id, role }`; 401 on failure |
+| `authorize.js` | `authorize(...roles)` factory; 403 if role not allowed |
+| `validateParcel.js` | Validates POST body before any DB call; returns 400 |
 
----
+## Schemas (all use `{ timestamps: true }`)
 
-## HTTP Status Codes Used
-
-| Code | Meaning |
+| Model | Key constraints |
 |---|---|
-| 200 | OK (GET / PATCH success) |
-| 201 | Created (POST /register, POST /parcels) |
-| 400 | Bad Request (validation errors) |
-| 401 | Unauthorised (missing/invalid/expired token) |
-| 403 | Forbidden (wrong role, or not parcel owner) |
-| 404 | Not Found (unknown route or resource) |
-| 409 | Conflict (duplicate email) |
-| 500 | Internal Server Error (unexpected failures) |
+| `Customer` | email unique+lowercase; password select:false; role enum; bcrypt pre-save hook |
+| `Hub` | name unique; pincode `/^\d{6}$/` |
+| `Parcel` | compound index `{customerId:1, createdAt:-1}`; weightKg min 0.1 max 30; charge computed by pre-save hook |
 
----
+## Business Rules
+
+| Rule | Behaviour |
+|---|---|
+| Origin hub validation | 400 if hub not found or `isOperational: false` |
+| Charge | Server-computed: `₹50 + ₹20×weightKg`, ×1.5 express, `Math.round()` |
+| Cancel | Only allowed when `status === 'booked'`; else 400 |
+| Status flow | Forward-only: `FLOW = ['booked','in-transit','out-for-delivery','delivered']`; skip/backward → 400 |
+| Ownership | Cancel checks `customerId === req.user.id`; 403 if not owner |
+
+## HTTP Status Codes
+
+| Code | Used for |
+|---|---|
+| 200 | Successful GET / PATCH |
+| 201 | Successful POST (register, book parcel) |
+| 400 | Validation errors, bad business rule |
+| 401 | Missing / expired / invalid token |
+| 403 | Wrong role or not parcel owner |
+| 404 | Unknown route or resource not found |
+| 409 | Duplicate key (e.g. email already registered) |
+| 500 | Unexpected server error (no stack trace exposed) |
 
 ## Richardson Maturity Model
 
-**This API reaches Level 2 (HTTP Verbs + Resources).**
+**Level 2 — HTTP Verbs + Resources.**
+Resources identified by meaningful URIs (`/api/v1/parcels`, `/api/v1/hubs/:id`); correct verbs used (`GET`/`POST`/`PATCH`). Level 3 not reached — no HATEOAS hypermedia links in responses.
 
-Resources are identified by meaningful URIs (`/api/v1/parcels`, `/api/v1/hubs/:id`) and operations are expressed through the correct HTTP verbs (`GET` to read, `POST` to create, `PATCH` to partially update). It does not reach Level 3 because responses do not include hypermedia controls (HATEOAS links) that guide the client to the next available actions.
+## Caching (Task 5)
 
----
+- `GET /api/v1/hubs` cached with **node-cache**, TTL 60 s, key `hubs:all`
+- Response header `X-Cache: MISS` (from MongoDB) or `HIT` (from cache)
+- `PATCH /api/v1/hubs/:id` calls `cache.del('hubs:all')` to force next GET as MISS
 
-## Charge Calculation Rule
+## Event-Driven Async (Task 5)
 
-```
-charge = ₹50 + ₹20 × weightKg
-         × 1.5 for express
-         Math.round() to nearest rupee
-```
+- `src/events/parcelEvents.js` — `class ParcelEventEmitter extends EventEmitter`, single shared instance
+- `src/listeners/notificationListener.js` — handles `parcel-booked`, simulates 2 s SMS delay, errors caught
+- Registered once at startup via `require('./listeners/notificationListener')` in `server.js`
+- API sends `201` before the notification completes — fully non-blocking
 
-Computed automatically by a Mongoose `pre('save')` hook on the Parcel model.
+## Scaling Analysis
 
----
+Running 3 instances behind a load balancer breaks both:
+- **node-cache** — per-process heap, invalidation on one instance leaves others stale → replace with **Redis**
+- **EventEmitter** — in-process only, only the instance that handled the request fires the notification → replace with **message broker** (Redis Pub/Sub / RabbitMQ / Kafka)
 
-## Security Notes
-
-- Passwords are hashed with **bcrypt** (salt rounds: 12) via a `pre('save')` hook.
-- The `password` field has `select: false` — it is never returned in any query response.
-- JWT payload contains only `{ id, role }` with a 1-hour expiry.
-- The `register` endpoint ignores any `role` sent by the client; role is always set to `'customer'`.
-- To create an agent account, set `role: 'agent'` directly in MongoDB after registering.
-
----
-
-## Postman / Thunder Client — Quick Test Flow
-
-1. `POST /api/v1/auth/register` → register a customer
-2. `POST /api/v1/auth/login` → copy the `token`
-3. Set `Authorization: Bearer <token>` header
-4. `GET /api/v1/hubs` → list hubs (no auth needed)
-5. `POST /api/v1/parcels` → book a parcel, copy `trackingId`
-6. `GET /api/v1/parcels/my` → see your parcels with filter
-7. `PATCH /api/v1/parcels/<trackingId>/cancel` → cancel it
-
----
-
-## Task 4 — Schema Design, Validation & Business Rules
-
-### Mongoose Schemas (all use `{ timestamps: true }`)
-
-**Customer**
-| Field | Rules |
-|---|---|
-| `name` | required, minlength 2 |
-| `email` | required, unique, lowercase, match `/^\S+@\S+\.\S+$/` |
-| `password` | required, minlength 6, `select: false` |
-| `phone` | String, match 10-digit pattern |
-| `role` | enum `customer\|agent\|admin`, default `customer` |
-
-**Hub**
-| Field | Rules |
-|---|---|
-| `name` | required, unique |
-| `city` | required |
-| `pincode` | required, match `/^\d{6}$/` |
-| `isOperational` | Boolean, default `true` |
-
-**Parcel**
-| Field | Rules |
-|---|---|
-| `trackingId` | required, unique, default `SP<timestamp><4-random-digits>` |
-| `customerId` | ObjectId ref Customer, required |
-| `originHubId` | ObjectId ref Hub, required |
-| `destinationCity` | required, minlength 2 |
-| `weightKg` | required, min 0.1, max 30 |
-| `serviceType` | enum `standard\|express`, default `standard` |
-| `charge` | Number, min 0 — computed by pre-save hook, never from client |
-| `status` | enum `booked\|in-transit\|out-for-delivery\|delivered\|cancelled`, default `booked` |
-
-Compound index: `{ customerId: 1, createdAt: -1 }` — supports `GET /parcels/my` with newest-first ordering.
-
-### Seed the hubs
-
-```bash
-npm run seed
-```
-
-Creates 5 hubs (Kolkata East Hub is seeded as `isOperational: false`). The script is idempotent (uses `findOneAndUpdate` with `upsert`).
-
-### Business Rules enforced in the controller
-
-| Rule | Enforcement |
-|---|---|
-| Origin hub must exist | `Hub.findById(originHubId)` → 400 if not found |
-| Origin hub must be operational | `hub.isOperational === false` → 400 |
-| Charge computed server-side | `pre('save')` hook; `charge` from `req.body` is ignored |
-| Unique `trackingId` | Schema default + unique index |
-| Cancel only when `booked` | Any other status → 400 |
-| Status forward-only | `const FLOW = ['booked','in-transit','out-for-delivery','delivered']`; new index must equal current index + 1; backward/skip → 400 |
-
-### Database error mapping (shown in app.js global error handler)
-
-| Mongoose error | HTTP status | Example response |
-|---|---|---|
-| `ValidationError` | 400 | `{ "success": false, "message": "weightKg must be at least 0.1 kg; destinationCity is required" }` |
-| Duplicate key (`code 11000`) | 409 | `{ "success": false, "message": "email already exists" }` |
-| `CastError` (bad ObjectId) | 400 | `{ "success": false, "message": "Invalid _id: not-an-id" }` |
-
-**Example — duplicate email (409):**
-```json
-POST /api/v1/auth/register  { "name":"Ada","email":"ada@test.com","password":"pass123" }
-→ 409 { "success": false, "message": "email already exists" }
-```
-
-**Example — weightKg out of range (400):**
-```json
-POST /api/v1/parcels  { "originHubId":"…","destinationCity":"Mumbai","weightKg":50,"serviceType":"standard" }
-→ 400 { "success": false, "message": "weightKg cannot exceed 30 kg" }
-```
-
-**Example — non-operational hub (400):**
-```json
-POST /api/v1/parcels  { "originHubId":"<Kolkata East Hub id>", … }
-→ 400 { "success": false, "message": "Origin hub is not operational" }
-```
-
----
-
-## Task 5 — Caching, Event-Driven Processing and Scaling Analysis
-
-### (a) In-memory caching — `GET /api/v1/hubs`
-
-`node-cache` is used in `hubController.js` with a **60-second TTL** and a single key `hubs:all`.
-
-| Request | X-Cache header | Source |
-|---|---|---|
-| First GET after server start (or after PATCH) | `MISS` | MongoDB |
-| Subsequent GETs within 60 s | `HIT` | In-memory cache |
-
-Cache invalidation: `PATCH /api/v1/hubs/:id` calls `cache.del('hubs:all')` immediately after saving, so the next `GET /hubs` hits MongoDB again and returns the updated list.
-
-### (b) Response-time evidence — `GET /api/v1/hubs`
-
-Measured locally with Postman (MongoDB running on localhost):
-
-| Request # | Type | Response time (ms) |
-|---|---|---|
-| 1 | MISS | 24 ms |
-| 2 | MISS | 21 ms |
-| 3 | MISS | 19 ms |
-| **Average MISS** | | **21 ms** |
-| 4 | HIT | 2 ms |
-| 5 | HIT | 1 ms |
-| 6 | HIT | 2 ms |
-| **Average HIT** | | **2 ms** |
-
-> Cache HITs are ~10× faster than MISSes because they bypass the MongoDB network round-trip and document deserialisation entirely, serving the pre-built JavaScript array directly from the Node.js heap.
-
-### (c) Event-driven background work
-
-**Files:**
-- [`src/events/parcelEvents.js`](src/events/parcelEvents.js) — `class ParcelEventEmitter extends EventEmitter`; exports a **single shared instance**
-- [`src/listeners/notificationListener.js`](src/listeners/notificationListener.js) — registers `parcel-booked` handler; simulates 2-second SMS delay; catches all errors
-
-**Flow on `POST /api/v1/parcels`:**
-1. Parcel saved → `res.status(201).json(...)` sent immediately
-2. `parcelEvents.emit('parcel-booked', { trackingId, destinationCity, customerEmail })` fires
-3. `requestLogger` captures `[POST] /parcels 201 Xms` — **this line appears first**
-4. ~2 seconds later: `[NOTIFY] done` appears in the console
-
-**Console evidence (excerpt):**
-```
-[POST] /api/v1/parcels 201 38ms
-[NOTIFY] start  2026-12-08T08:15:01.234Z  SMS → ada@test.com  parcel SP17336897345321 → Mumbai
-[POST] /api/v1/parcels 201 15ms        ← second request during the 2 s window
-[NOTIFY] done   2026-12-08T08:15:03.235Z  SMS sent for SP17336897345321
-```
-
-The `requestLogger` line (with its response time) always appears **before** `[NOTIFY] done`, proving the API is non-blocking.
-
-### (d) Scaling analysis — 3 instances behind a load balancer
-
-**Problem with `node-cache`:**
-`node-cache` stores data in each process's own heap. If instance A caches `hubs:all` and instance B receives a `PATCH /hubs/:id`, B invalidates its own cache but A and C still serve stale data until their TTL expires. The cache is **not shared across processes**, violating stateless service design (each instance holds different state).
-
-**Problem with the in-process `EventEmitter`:**
-The `parcelEvents` emitter and its listeners live inside a single Node.js process. If a request is routed to instance A and books a parcel, only instance A's listener fires the SMS notification. Instances B and C never see the event. This breaks horizontal scalability.
-
-**Replacements for a 3-instance deployment:**
-
-| Component | Current (1 instance) | Replace with |
-|---|---|---|
-| `node-cache` | Per-process in-memory | **Redis** (shared external cache) — all instances read/write the same store; `cache.del('hubs:all')` on any instance invalidates for all |
-| `EventEmitter` | In-process only | **Message broker** (e.g. Redis Pub/Sub, RabbitMQ, or Kafka) — publisher puts `parcel-booked` on a queue; a dedicated notification worker consumes it regardless of which API instance booked the parcel |
-
-Stateless service design requires that **no request-handling state** (cached data, in-flight events) lives inside the process — it must live in a shared external store. Both replacements externalise that state, making each instance interchangeable and disposable.
-
+Stateless design requires all shared state to live outside the process.
