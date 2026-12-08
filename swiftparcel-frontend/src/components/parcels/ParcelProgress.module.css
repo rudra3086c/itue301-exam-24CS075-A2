@@ -1,0 +1,123 @@
+.progress {
+  display: flex;
+  align-items: flex-start;
+  gap: 0;
+  width: 100%;
+}
+
+.step {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  text-align: center;
+}
+
+.step::before {
+  content: '';
+  position: absolute;
+  top: 11px;
+  left: 50%;
+  width: 100%;
+  height: 2px;
+  background: #eaecf0;
+  z-index: 0;
+}
+
+.step:last-child::before {
+  display: none;
+}
+
+.marker {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--color-surface);
+  border: 2px solid #d0d5dd;
+  color: #98a2b3;
+  font-size: 10px;
+  font-weight: 700;
+  transition:
+    background-color var(--motion-normal) ease-out,
+    border-color var(--motion-normal) ease-out,
+    color var(--motion-normal) ease-out;
+}
+
+.complete .marker {
+  background: var(--color-success);
+  border-color: var(--color-success);
+  color: #ffffff;
+}
+
+.complete::before {
+  background: var(--color-success);
+}
+
+.current .marker {
+  border-color: var(--color-accent-500);
+  color: var(--color-accent-600);
+  box-shadow: 0 0 0 3px rgba(255, 120, 73, 0.16);
+}
+
+.current .label {
+  color: var(--color-brand-950);
+  font-weight: 600;
+}
+
+.label {
+  font-size: 10.5px;
+  line-height: 1.3;
+  color: var(--color-muted);
+}
+
+.cancelled {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #f2f4f7;
+  color: #475467;
+  font-size: 12.5px;
+}
+
+.cancelledDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-neutral);
+  flex-shrink: 0;
+}
+
+@media (max-width: 560px) {
+  .progress {
+    flex-direction: column;
+    gap: 14px;
+    align-items: flex-start;
+  }
+
+  .step {
+    flex-direction: row;
+    align-items: center;
+    text-align: left;
+    width: 100%;
+  }
+
+  .step::before {
+    top: -14px;
+    left: 10px;
+    width: 2px;
+    height: 14px;
+  }
+
+  .label {
+    font-size: 12px;
+  }
+}

@@ -1,0 +1,83 @@
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 18px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 22px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+}
+
+.cardTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 8px;
+}
+
+.line,
+.lineShort,
+.pill,
+.button {
+  display: block;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #f2f4f7 25%, #e9edf2 37%, #f2f4f7 63%);
+  background-size: 800px 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+
+.line {
+  height: 12px;
+  width: 100%;
+}
+
+.lineShort {
+  height: 12px;
+  width: 45%;
+}
+
+.pill {
+  height: 22px;
+  width: 84px;
+  border-radius: var(--radius-pill);
+}
+
+.button {
+  height: 30px;
+  width: 96px;
+  border-radius: 8px;
+}
+
+.table {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr 0.7fr;
+  gap: 18px;
+  padding: 16px;
+}
+
+.row + .row {
+  border-top: 1px solid var(--color-border);
+}

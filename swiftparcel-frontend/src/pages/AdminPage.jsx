@@ -1,21 +1,27 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Package, RefreshCw, Users, Warehouse } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import PageHeader from '../components/layout/PageHeader';
+import Button from '../components/common/Button';
+import Select from '../components/common/Select';
+import StatusBadge from '../components/common/StatusBadge';
+import PageSkeleton from '../components/common/PageSkeleton';
+import ErrorState from '../components/common/ErrorState';
+import Toast from '../components/common/Toast';
 import styles from './AdminPage.module.css';
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1';
 
-const ROLES = ['customer', 'agent', 'admin'];
-
-const STATUS_COLOURS = {
-  booked: '#3b82f6',
-  'in-transit': '#f97316',
-  'out-for-delivery': '#a855f7',
-  delivered: '#22c55e',
-  cancelled: '#6b7280',
-};
+const ROLES = [
+  { value: 'customer', label: 'Customer' },
+  { value: 'agent', label: 'Delivery Agent' },
+  { value: 'admin', label: 'Administrator' },
+];
 
 export default function AdminPage() {
   const { customer, token, logout } = useAuth();
+  const navigate = useNavigate();
 
   const [stats, setStats] = useState(null);
   const [customers, setCustomers] = useState([]);
@@ -25,6 +31,7 @@ export default function AdminPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState({});
+  const [toast, setToast] = useState(null);
 
   const loadDashboard = useCallback(async () => {
     setLoading(true);
@@ -38,8 +45,13 @@ export default function AdminPage() {
         fetch(`${API}/hubs`, { headers }),
       ]);
 
-      if ([statsRes, customersRes, parcelsRes, hubsRes].some((r) => r.status === 401)) {
+      if (
+        [statsRes, customersRes, parcelsRes, hubsRes].some(
+          (res) => res.status === 401
+        )
+      ) {
         logout();
+        navigate('/', { replace: true });
         return;
       }
 
@@ -51,7 +63,7 @@ export default function AdminPage() {
       ]);
 
       if (!statsRes.ok) throw new Error(statsData.message || 'Failed to load stats');
-      if (!customersRes.ok) throw new Error(customersData.message || 'Failed to load customers');
+      if (!customersRes.ok) throw new Error(customersData.message || 'Failed to load users');
       if (!parcelsRes.ok) throw new Error(parcelsData.message || 'Failed to load parcels');
       if (!hubsRes.ok) throw new Error(hubsData.message || 'Failed to load hubs');
 
@@ -64,7 +76,7 @@ export default function AdminPage() {
     } finally {
       setLoading(false);
     }
-  }, [token, logout]);
+  }, [token, logout, navigate]);
 
   useEffect(() => {
     loadDashboard();
@@ -85,8 +97,13 @@ export default function AdminPage() {
       if (!res.ok) throw new Error(data.message || 'Role update failed');
 
       setCustomers((prev) =>
-        prev.map((c) => (c._id === id ? { ...c, role: data.customer.role } : c))
+        prev.map((user) => (user._id === id ? data.customer : user))
       );
+      setToast({
+        type: 'success',
+        message: `${data.customer.name} is now ${data.customer.role}.`,
+      });
+
       const statsRes = await fetch(`${API}/admin/stats`, {
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -95,7 +112,7 @@ export default function AdminPage() {
         setStats(statsData.stats);
       }
     } catch (err) {
-      alert(err.message);
+      setToast({ type: 'error', message: err.message });
     } finally {
       setBusy((prev) => ({ ...prev, [id]: false }));
     }
@@ -111,130 +128,184 @@ export default function AdminPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || 'Hub update failed');
 
-      setHubs((prev) => prev.map((h) => (h._id === id ? data.hub : h)));
+      setHubs((prev) => prev.map((hub) => (hub._id === id ? data.hub : hub)));
+      setToast({
+        type: 'success',
+        message: `${data.hub.name} is now ${
+          data.hub.isOperational ? 'operational' : 'not operational'
+        }.`,
+      });
     } catch (err) {
-      alert(err.message);
+      setToast({ type: 'error', message: err.message });
     } finally {
       setBusy((prev) => ({ ...prev, [id]: false }));
     }
   }
 
-  return (
-    <div className={styles.container}>
-      <div className={styles.headerRow}>
-        <div>
-          <h2 className={styles.title}>Admin Dashboard</h2>
-          <p className={styles.subtitle}>Welcome, {customer?.name}. Manage users, hubs and parcels.</p>
-        </div>
-        <button className={styles.refreshBtn} onClick={loadDashboard} disabled={loading}>
-          {loading ? 'Refreshing…' : 'Refresh'}
-        </button>
-      </div>
+  const summary = [
+    {
+      label: 'Users',
+      value: stats?.users.total ?? 0,
+      meta: `${stats?.users.customers ?? 0} customers · ${stats?.users.agents ?? 0} agents · ${
+        stats?.users.admins ?? 0
+      } admins`,
+      icon: Users,
+      tone: 'info',
+    },
+    {
+      label: 'Parcels',
+      value: stats?.parcels.total ?? 0,
+      meta: `${stats?.parcels.byStatus.booked ?? 0} booked · ${
+        stats?.parcels.byStatus.delivered ?? 0
+      } delivered`,
+      icon: Package,
+      tone: 'success',
+    },
+    {
+      label: 'Hubs',
+      value: stats?.hubs.total ?? 0,
+      meta: `${stats?.hubs.operational ?? 0} operational · ${
+        stats?.hubs.nonOperational ?? 0
+      } offline`,
+      icon: Warehouse,
+      tone: 'warning',
+    },
+  ];
 
-      {loading && <p className={styles.loading}>Loading dashboard…</p>}
-      {!loading && error && <p className={styles.error}>{error}</p>}
+  return (
+    <div>
+      <PageHeader
+        eyebrow="Extension"
+        title="Admin dashboard"
+        description={`Optional management workspace for ${customer?.name || 'administrators'}.`}
+        actions={
+          <Button variant="secondary" onClick={loadDashboard} loading={loading}>
+            <RefreshCw size={15} aria-hidden="true" />
+            Refresh
+          </Button>
+        }
+      />
+
+      {loading && <PageSkeleton variant="table" count={6} />}
+
+      {!loading && error && <ErrorState message={error} onRetry={loadDashboard} />}
 
       {!loading && !error && (
         <>
-          <div className={styles.statGrid}>
-            <div className={styles.statCard}>
-              <span className={styles.statValue}>{stats?.users.total ?? 0}</span>
-              <span className={styles.statLabel}>Users</span>
-              <span className={styles.statMeta}>
-                {stats?.users.customers ?? 0} customers · {stats?.users.agents ?? 0} agents · {stats?.users.admins ?? 0} admins
-              </span>
-            </div>
-            <div className={styles.statCard}>
-              <span className={styles.statValue}>{stats?.parcels.total ?? 0}</span>
-              <span className={styles.statLabel}>Parcels</span>
-              <span className={styles.statMeta}>
-                {stats?.parcels.byStatus.booked ?? 0} booked · {stats?.parcels.byStatus.delivered ?? 0} delivered
-              </span>
-            </div>
-            <div className={styles.statCard}>
-              <span className={styles.statValue}>{stats?.hubs.total ?? 0}</span>
-              <span className={styles.statLabel}>Hubs</span>
-              <span className={styles.statMeta}>
-                {stats?.hubs.operational ?? 0} operational · {stats?.hubs.nonOperational ?? 0} offline
-              </span>
-            </div>
+          <div className={styles.summary}>
+            {summary.map((item) => {
+              const Icon = item.icon;
+              return (
+                <div key={item.label} className={styles.statCard}>
+                  <span className={`${styles.statIcon} ${styles[item.tone]}`}>
+                    <Icon size={18} aria-hidden="true" />
+                  </span>
+                  <div className={styles.statText}>
+                    <span className={styles.statValue}>{item.value}</span>
+                    <span className={styles.statLabel}>{item.label}</span>
+                    <span className={styles.statMeta}>{item.meta}</span>
+                  </div>
+                </div>
+              );
+            })}
           </div>
 
           <section className={styles.section}>
-            <h3 className={styles.sectionHeading}>Customers &amp; Roles</h3>
+            <div className={styles.sectionHead}>
+              <div>
+                <h2 className={styles.sectionTitle}>Customers &amp; roles</h2>
+                <p className={styles.sectionSubtitle}>
+                  Promote or demote users. Passwords are never exposed.
+                </p>
+              </div>
+              <span className={styles.count}>{customers.length} users</span>
+            </div>
+
             <div className={styles.tableWrapper}>
               <table className={styles.table}>
                 <thead>
                   <tr>
-                    <th>Name</th>
-                    <th>Email</th>
+                    <th>User</th>
                     <th>Phone</th>
                     <th>Role</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {customers.map((c) => (
-                    <tr key={c._id}>
-                      <td>{c.name}</td>
-                      <td>{c.email}</td>
-                      <td>{c.phone || '—'}</td>
+                  {customers.map((user) => (
+                    <tr key={user._id}>
                       <td>
-                        <select
-                          className={styles.select}
-                          value={c.role}
-                          disabled={busy[c._id] || c._id === customer?._id}
-                          onChange={(e) => handleRoleChange(c._id, e.target.value)}
-                        >
-                          {ROLES.map((r) => (
-                            <option key={r} value={r}>
-                              {r}
-                            </option>
-                          ))}
-                        </select>
+                        <span className={styles.userName}>{user.name}</span>
+                        <span className={styles.userEmail}>{user.email}</span>
+                      </td>
+                      <td>{user.phone || '—'}</td>
+                      <td>
+                        <Select
+                          value={user.role}
+                          onChange={(event) =>
+                            handleRoleChange(user._id, event.target.value)
+                          }
+                          options={ROLES}
+                          disabled={Boolean(busy[user._id]) || user._id === customer?._id}
+                          aria-label={`Role for ${user.name}`}
+                          className={styles.roleSelect}
+                        />
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-              {customers.length === 0 && <p className={styles.empty}>No users found.</p>}
+              {customers.length === 0 && (
+                <p className={styles.empty}>No users found.</p>
+              )}
             </div>
           </section>
 
           <section className={styles.section}>
-            <h3 className={styles.sectionHeading}>Hubs</h3>
+            <div className={styles.sectionHead}>
+              <div>
+                <h2 className={styles.sectionTitle}>Hub availability</h2>
+                <p className={styles.sectionSubtitle}>
+                  Toggle operational state for each hub.
+                </p>
+              </div>
+              <span className={styles.count}>{hubs.length} hubs</span>
+            </div>
+
             <div className={styles.tableWrapper}>
               <table className={styles.table}>
                 <thead>
                   <tr>
-                    <th>Name</th>
+                    <th>Hub</th>
                     <th>City</th>
                     <th>Pincode</th>
-                    <th>Status</th>
+                    <th>State</th>
                     <th>Action</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {hubs.map((h) => (
-                    <tr key={h._id}>
-                      <td>{h.name}</td>
-                      <td>{h.city}</td>
-                      <td className={styles.mono}>{h.pincode}</td>
+                  {hubs.map((hub) => (
+                    <tr key={hub._id}>
+                      <td className={styles.strong}>{hub.name}</td>
+                      <td>{hub.city}</td>
+                      <td className={styles.mono}>{hub.pincode}</td>
                       <td>
                         <span
-                          className={styles.badge}
-                          style={{ backgroundColor: h.isOperational ? '#22c55e' : '#6b7280' }}
+                          className={`${styles.hubStatus} ${
+                            hub.isOperational ? styles.online : styles.offline
+                          }`}
                         >
-                          {h.isOperational ? 'operational' : 'offline'}
+                          {hub.isOperational ? 'Operational' : 'Not operational'}
                         </span>
                       </td>
                       <td>
-                        <button
-                          className={styles.toggleBtn}
-                          disabled={busy[h._id]}
-                          onClick={() => handleHubToggle(h._id)}
+                        <Button
+                          size="sm"
+                          variant={hub.isOperational ? 'dangerGhost' : 'secondary'}
+                          loading={Boolean(busy[hub._id])}
+                          onClick={() => handleHubToggle(hub._id)}
                         >
-                          Turn {h.isOperational ? 'off' : 'on'}
-                        </button>
+                          {hub.isOperational ? 'Turn off' : 'Turn on'}
+                        </Button>
                       </td>
                     </tr>
                   ))}
@@ -245,7 +316,16 @@ export default function AdminPage() {
           </section>
 
           <section className={styles.section}>
-            <h3 className={styles.sectionHeading}>All Parcels</h3>
+            <div className={styles.sectionHead}>
+              <div>
+                <h2 className={styles.sectionTitle}>All parcels</h2>
+                <p className={styles.sectionSubtitle}>
+                  Read-only overview of every booking in the system.
+                </p>
+              </div>
+              <span className={styles.count}>{parcels.length} parcels</span>
+            </div>
+
             <div className={styles.tableWrapper}>
               <table className={styles.table}>
                 <thead>
@@ -253,38 +333,39 @@ export default function AdminPage() {
                     <th>Tracking ID</th>
                     <th>Customer</th>
                     <th>Destination</th>
-                    <th>Weight</th>
                     <th>Service</th>
                     <th>Charge</th>
                     <th>Status</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {parcels.map((p) => (
-                    <tr key={p._id}>
-                      <td className={styles.mono}>{p.trackingId}</td>
-                      <td>{p.customerId?.name || p.customerId?.email || '—'}</td>
-                      <td>{p.destinationCity}</td>
-                      <td>{p.weightKg} kg</td>
-                      <td>{p.serviceType}</td>
-                      <td>₹{p.charge}</td>
+                  {parcels.map((parcel) => (
+                    <tr key={parcel._id}>
+                      <td className={styles.mono}>{parcel.trackingId}</td>
+                      <td>{parcel.customerId?.name || parcel.customerId?.email || '—'}</td>
+                      <td>{parcel.destinationCity}</td>
+                      <td className={styles.capitalize}>{parcel.serviceType}</td>
+                      <td className={styles.strong}>₹{parcel.charge}</td>
                       <td>
-                        <span
-                          className={styles.badge}
-                          style={{ backgroundColor: STATUS_COLOURS[p.status] || '#6b7280' }}
-                        >
-                          {p.status}
-                        </span>
+                        <StatusBadge status={parcel.status} />
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-              {parcels.length === 0 && <p className={styles.empty}>No parcels found.</p>}
+              {parcels.length === 0 && (
+                <p className={styles.empty}>No parcels found.</p>
+              )}
             </div>
           </section>
         </>
       )}
+
+      <Toast
+        message={toast?.message}
+        type={toast?.type}
+        onClose={() => setToast(null)}
+      />
     </div>
   );
 }

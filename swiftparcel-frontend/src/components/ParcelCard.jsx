@@ -1,19 +1,9 @@
+import { IndianRupee, MapPin, Scale, Truck, Zap } from 'lucide-react';
+import Button from './common/Button';
+import StatusBadge from './common/StatusBadge';
+import ParcelProgress from './parcels/ParcelProgress';
 import styles from './ParcelCard.module.css';
 
-/** Colour-map for status badges */
-const STATUS_COLOURS = {
-  booked: '#3b82f6',         // blue
-  'in-transit': '#f97316',   // orange
-  'out-for-delivery': '#a855f7', // purple
-  delivered: '#22c55e',      // green
-  cancelled: '#6b7280',      // grey
-};
-
-/**
- * Presentational component – never calls the API itself.
- * Props:
- *   trackingId, destinationCity, weightKg, serviceType, status, charge, onCancel
- */
 export default function ParcelCard({
   trackingId,
   destinationCity,
@@ -22,56 +12,76 @@ export default function ParcelCard({
   status,
   charge,
   onCancel,
+  cancelling = false,
+  style,
 }) {
-  const badgeColour = STATUS_COLOURS[status] || '#6b7280';
-
   return (
-    <div className={styles.card}>
-      {/* Header row */}
+    <article className={styles.card} style={style}>
       <div className={styles.header}>
-        <span className={styles.trackingId}>#{trackingId}</span>
+        <div className={styles.idBlock}>
+          <span className={styles.label}>Tracking ID</span>
+          <span className={styles.trackingId}>{trackingId}</span>
+        </div>
         <div className={styles.tags}>
           {serviceType === 'express' && (
-            <span className={styles.expressTag}>EXPRESS</span>
+            <span className={styles.express}>
+              <Zap size={11} aria-hidden="true" />
+              Express
+            </span>
           )}
-          <span
-            className={styles.statusBadge}
-            style={{ backgroundColor: badgeColour }}
-          >
-            {status}
-          </span>
+          <StatusBadge status={status} />
         </div>
       </div>
 
-      {/* Details grid */}
       <div className={styles.details}>
-        <div className={styles.row}>
-          <span className={styles.label}>Destination</span>
-          <span>{destinationCity}</span>
+        <div className={styles.detail}>
+          <span className={styles.label}>
+            <MapPin size={12} aria-hidden="true" />
+            Destination
+          </span>
+          <span className={styles.value}>{destinationCity}</span>
         </div>
-        <div className={styles.row}>
-          <span className={styles.label}>Weight</span>
-          <span>{weightKg} kg</span>
+        <div className={styles.detail}>
+          <span className={styles.label}>
+            <Scale size={12} aria-hidden="true" />
+            Weight
+          </span>
+          <span className={styles.value}>{weightKg} kg</span>
         </div>
-        <div className={styles.row}>
-          <span className={styles.label}>Service</span>
-          <span className={styles.serviceType}>{serviceType}</span>
+        <div className={styles.detail}>
+          <span className={styles.label}>
+            <Truck size={12} aria-hidden="true" />
+            Service
+          </span>
+          <span className={`${styles.value} ${styles.capitalize}`}>
+            {serviceType}
+          </span>
         </div>
-        <div className={styles.row}>
-          <span className={styles.label}>Charge</span>
+        <div className={styles.detail}>
+          <span className={styles.label}>
+            <IndianRupee size={12} aria-hidden="true" />
+            Charge
+          </span>
           <span className={styles.charge}>₹{charge}</span>
         </div>
       </div>
 
-      {/* Cancel button – only when status is booked */}
-      {status === 'booked' && (
-        <button
-          className={styles.cancelBtn}
-          onClick={() => onCancel(trackingId)}
-        >
-          Cancel
-        </button>
+      <div className={styles.progress}>
+        <ParcelProgress status={status} />
+      </div>
+
+      {status === 'booked' && onCancel && (
+        <div className={styles.footer}>
+          <Button
+            variant="dangerGhost"
+            size="sm"
+            onClick={() => onCancel(trackingId)}
+            loading={cancelling}
+          >
+            {cancelling ? 'Cancelling…' : 'Cancel booking'}
+          </Button>
+        </div>
       )}
-    </div>
+    </article>
   );
 }

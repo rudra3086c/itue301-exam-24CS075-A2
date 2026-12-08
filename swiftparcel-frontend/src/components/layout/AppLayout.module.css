@@ -1,0 +1,41 @@
+.shell {
+  display: flex;
+  min-height: 100vh;
+  background: var(--color-bg);
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.content {
+  flex: 1;
+  width: 100%;
+  max-width: var(--content-max);
+  margin: 0 auto;
+  padding: 30px 32px 64px;
+}
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  border: none;
+  background: rgba(16, 24, 40, 0.5);
+  animation: fade-in var(--motion-fast) ease-out both;
+}
+
+@media (max-width: 1024px) {
+  .content {
+    padding: 24px 24px 56px;
+  }
+}
+
+@media (max-width: 640px) {
+  .content {
+    padding: 20px 16px 48px;
+  }
+}

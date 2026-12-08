@@ -1,0 +1,39 @@
+:root {
+  --color-brand-950: #101828;
+  --color-brand-800: #1d2939;
+  --color-brand-700: #344054;
+  --color-accent-500: #ff7849;
+  --color-accent-600: #f06436;
+  --color-bg: #f8fafc;
+  --color-surface: #ffffff;
+  --color-border: #eaecf0;
+  --color-text: #101828;
+  --color-muted: #667085;
+  --color-success: #12b76a;
+  --color-info: #2e90fa;
+  --color-warning: #f79009;
+  --color-purple: #7a5af8;
+  --color-danger: #f04438;
+  --color-neutral: #98a2b3;
+
+  --font-display: 'Plus Jakarta Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-body: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+
+  --radius-card: 16px;
+  --radius-control: 10px;
+  --radius-pill: 999px;
+
+  --shadow-xs: 0 1px 2px rgba(16, 24, 40, 0.05);
+  --shadow-sm: 0 1px 3px rgba(16, 24, 40, 0.1), 0 1px 2px rgba(16, 24, 40, 0.06);
+  --shadow-md: 0 12px 24px -6px rgba(16, 24, 40, 0.12), 0 4px 8px -4px rgba(16, 24, 40, 0.06);
+  --shadow-lg: 0 24px 48px -12px rgba(16, 24, 40, 0.18);
+
+  --motion-fast: 120ms;
+  --motion-normal: 180ms;
+  --motion-slow: 260ms;
+  --motion-stagger: 40ms;
+
+  --sidebar-width: 264px;
+  --content-max: 1440px;
+  --header-height: 64px;
+}

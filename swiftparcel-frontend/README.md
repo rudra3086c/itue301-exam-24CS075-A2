@@ -23,14 +23,16 @@ VITE_API_URL=http://localhost:5000/api/v1
 | Path | Component | Access |
 |---|---|---|
 | `/` | `LoginPage` | Public |
+| `/register` | `RegisterPage` | Public |
 | `/book` | `BookParcelPage` | Protected + role `customer` only |
 | `/my-parcels` | `MyParcelsPage` | Protected + role `customer` only |
 | `/agent` | `AgentPanel` | Protected + role `agent` only |
-| `/admin` | `AdminPage` | Protected + role `admin` only |
+| `/admin` | `AdminPage` | Protected + role `admin` only (optional extension) |
 
 Reusable components live in `src/components/`:
-- **`ParcelCard`** — presentational; accepts `trackingId`, `destinationCity`, `weightKg`, `serviceType`, `status`, `charge`, `onCancel`
-- **`NavBar`** — `<Link>`-based navigation, no full-page reloads
+- **`ParcelCard`** — presentational; accepts `trackingId`, `destinationCity`, `weightKg`, `serviceType`, `status`, `charge`, `onCancel`, `cancelling`, `style`
+- **`AppLayout` / `Sidebar` / `Header`** — responsive shell with role-aware navigation
+- **`common/`** — button, input, select, status badge, empty/error states, skeleton, toast, confirm dialog
 - **`ProtectedRoute`** — redirects to `/` if `token` is absent; also enforces `requiredRole` when supplied
 
 Global auth state is managed by `src/context/AuthContext.jsx` via `useState` / `useContext`.
@@ -58,7 +60,7 @@ The estimated charge on `BookParcelPage` is a **derived value** (`const estimate
 ```jsx
 const AgentPanel = lazy(() => import('./pages/AgentPanel'));
 // …
-<Suspense fallback={<p>⚙️ Loading agent tools…</p>}>
+<Suspense fallback={<AgentFallback />}>
   <AgentPanel />
 </Suspense>
 ```
@@ -67,18 +69,18 @@ const AgentPanel = lazy(() => import('./pages/AgentPanel'));
 
 | Build variant | Main JS chunk | AgentPanel chunk | Total JS |
 |---|---|---|---|
-| **Before lazy** (eager import) | 270.99 kB (gzip 85.47 kB) | — (bundled in main) | 270.99 kB |
-| **After lazy** (React.lazy) | 271.10 kB (gzip 86.09 kB) | **3.26 kB** (gzip 1.35 kB) | 274.36 kB |
+| **Before lazy** (eager import) | 324.35 kB (gzip 100.02 kB) | — (bundled in main) | 324.35 kB |
+| **After lazy** (React.lazy) | 319.19 kB (gzip 99.62 kB) | **7.36 kB** (gzip 2.58 kB) | 326.55 kB |
 
-> The main bundle is essentially unchanged. `AgentPanel` is extracted into its own separate chunk (`dist/assets/AgentPanel-*.js`) and is **not shipped to customers or unauthenticated users**.
+> The main chunk drops by 5.16 kB. `AgentPanel` is extracted into its own separate chunk (`dist/assets/AgentPanel-*.js`) and is **not shipped to customers or unauthenticated users**.
 
 ### (b) Separate chunk evidence — build output
 
 ```
-dist/assets/AgentPanel-DYSmTiOc.css    1.26 kB │ gzip:  0.52 kB   ← separate CSS chunk
-dist/assets/index-DpqsoZW7.css         5.65 kB │ gzip:  1.64 kB
-dist/assets/AgentPanel-BtTUOMkX.js     3.26 kB │ gzip:  1.35 kB   ← separate JS chunk
-dist/assets/index-BLedf2a1.js        271.10 kB │ gzip: 86.09 kB
+dist/assets/AgentPanel-Bkx6wtMf.css    4.10 kB │ gzip:  1.23 kB   ← separate CSS chunk
+dist/assets/index-COzItws_.css        36.83 kB │ gzip:  7.63 kB
+dist/assets/AgentPanel-DlV96HZC.js     7.36 kB │ gzip:  2.58 kB   ← separate JS chunk
+dist/assets/index-CKYt0wB8.js        319.19 kB │ gzip: 99.62 kB
 ```
 
 Vite uses Rollup's code-splitting: `React.lazy(() => import('./pages/AgentPanel'))` creates a dynamic import boundary that Rollup honours as a split point, producing `AgentPanel-*.js` as a separate output file distinct from `index-*.js`.
@@ -94,11 +96,11 @@ Vite uses Rollup's code-splitting: `React.lazy(() => import('./pages/AgentPanel'
 
 Expected Network tab behaviour on `/agent` first visit (Slow 3G ~780 ms/50 kB):
 ```
-AgentPanel-BtTUOMkX.js   3.26 kB   ~300 ms   (downloaded on demand)
-AgentPanel-DYSmTiOc.css  1.26 kB   ~180 ms   (downloaded on demand)
+AgentPanel-*.js    7.36 kB   ~300 ms   (downloaded on demand)
+AgentPanel-*.css   4.10 kB   ~180 ms   (downloaded on demand)
 ```
 
-The `⚙️ Loading agent tools…` Suspense fallback is visible during this download.
+The `Loading agent tools…` Suspense fallback is visible during this download.
 
 ---
 
@@ -111,7 +113,11 @@ The `⚙️ Loading agent tools…` Suspense fallback is visible during this dow
 | Book a parcel | `POST /api/v1/parcels` | Returns `{ parcel: { trackingId, charge, … } }` |
 | Cancel a parcel | `PATCH /api/v1/parcels/:trackingId/cancel` | Updates single parcel in state (no re-fetch) |
 | Agent: update status | `PATCH /api/v1/parcels/:trackingId/status` | Agent-only; updates row in state |
-| Fetch all hubs | `GET /api/v1/hubs` | Populates origin-hub dropdown |
+| Fetch all hubs | `GET /api/v1/hubs` | Populates origin-hub dropdown (customer) and hub cards (agent/admin) |
+| Agent/Admin: toggle hub | `PATCH /api/v1/hubs/:id` | Toggles `isOperational` and invalidates the hub cache |
+| Admin: stats | `GET /api/v1/admin/stats` | Admin-only extension |
+| Admin: users | `GET /api/v1/admin/customers` | Admin-only; password hashes excluded |
+| Admin: change role | `PATCH /api/v1/admin/customers/:id/role` | Admin-only; blocks self-demotion |
 
 **401 handling:** `MyParcelsPage` calls `logout()` and redirects to `/` when the API returns `401 Unauthorized`.
 
